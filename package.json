@@ -1,3 +1,12 @@
 {
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
 }

@@ -1,3 +1,4 @@
+import accountHandler from "./account.js";
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -47,121 +48,14 @@ export default async function handler(req, res) {
     }
   }
 
-  // Live test verification trigger: /api/index?test_email=user@anywhere.com
-  if (req.query.test_email) {
-    const testResult = await sendEmail({
-      to: req.query.test_email,
-      subject: 'Welcome to BEENTHERE — Verified Domain Confirmation',
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a; max-width: 600px; margin: auto; padding: 32px 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
-          <div style="margin-bottom: 24px; border-bottom: 1px solid #f1f5f9; padding-bottom: 16px;">
-            <h1 style="color: #0f172a; margin: 0; font-size: 24px; font-weight: 700;">BEENTHERE</h1>
-            <p style="color: #64748b; margin: 4px 0 0 0; font-size: 13px;">Talk to someone who’s been there.</p>
-          </div>
-          
-          <h2 style="color: #047857; font-size: 18px; margin-top: 0;">Verified Custom Domain Active</h2>
-          <p style="font-size: 14px; line-height: 1.6; color: #334155;">
-            Your official sending domain <strong>notifications.havebeenthere.com</strong> is live and authenticated.
-          </p>
-          <p style="font-size: 14px; line-height: 1.6; color: #334155;">
-            This email was delivered from your verified address <strong>guidance@notifications.havebeenthere.com</strong> to any inbox in the world with full SPF, DKIM, and DMARC security.
-          </p>
-
-          <div style="margin: 24px 0; padding: 16px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 13px;">
-            <p style="margin: 4px 0;"><strong>Sender:</strong> guidance@notifications.havebeenthere.com</p>
-            <p style="margin: 4px 0;"><strong>Status:</strong> Active & Verified Production Pipeline</p>
-            <p style="margin: 4px 0;"><strong>Platform:</strong> <a href="https://havebeenthere.com" style="color: #b45309; text-decoration: none; font-weight: 600;">havebeenthere.com</a></p>
-          </div>
-
-          <hr style="border: none; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
-          <p style="font-size: 12px; color: #94a3b8; margin: 0;">
-            BEENTHERE Guidance Marketplace • Private 1:1 Mentorship & Admissions Counsel
-          </p>
-        </div>
-      `
-    });
-    return res.status(200).json({ status: 'verified_domain_test_sent', sender: FROM_EMAIL, testResult });
-  }
-
+  // Account/profile requests have one authenticated implementation.
+  if (req.query.test_email) return res.status(410).json({ error: 'Email test endpoint retired.' });
   const action = req.query.action || 'mentors';
-
+  if (action === 'mentors') {
+    if (req.method !== 'GET') return res.status(410).json({ error: 'Use the authenticated account service.' });
+    return accountHandler({ ...req, query: { action: 'mentors' } }, res);
+  }
   try {
-    // 1. MENTORS ENDPOINT
-    if (action === 'mentors') {
-      if (req.method === 'GET') {
-        const response = await fetch(`${SUPABASE_URL}/rest/v1/mentor_profiles?select=*`, {
-          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
-        });
-        const data = await response.json();
-        return res.status(200).json({ status: 'online', database: 'connected', mentors: data });
-      }
-
-      if (req.method === 'POST') {
-        const body = req.body || {};
-        const newMentor = {
-          name: body.name || 'Anonymous Applicant',
-          email: body.email || '',
-          headline: body.headline || '',
-          bio: body.bio || '',
-          university_or_company: body.university_or_company || '',
-          topics: body.topics || [],
-          languages: body.languages || ['English'],
-          approval_status: 'PENDING'
-        };
-
-        const response = await fetch(`${SUPABASE_URL}/rest/v1/mentor_profiles`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-            Prefer: 'return=representation'
-          },
-          body: JSON.stringify(newMentor)
-        });
-        const result = await response.json();
-
-        // 1. Send receipt directly to the mentor applicant's own email
-        if (newMentor.email) {
-          await sendEmail({
-            to: newMentor.email,
-            subject: 'Application Received — BEENTHERE Mentor Network',
-            html: `
-              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a; max-width: 600px; margin: auto; padding: 32px 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
-                <h2 style="color: #0f172a; margin-top: 0;">Application Received</h2>
-                <p>Hello <strong>${newMentor.name}</strong>,</p>
-                <p>Thank you for applying to become a verified mentor on <strong>BEENTHERE</strong> (“Talk to someone who’s been there.”).</p>
-                <div style="background-color: #f8fafc; padding: 16px; border-radius: 12px; margin: 16px 0; border: 1px solid #e2e8f0; font-size: 13px;">
-                  <p style="margin: 4px 0;"><strong>Status:</strong> <span style="color: #d97706; font-weight: bold;">PENDING ADMIN REVIEW</span></p>
-                  <p style="margin: 4px 0;"><strong>Institution / Firm:</strong> ${newMentor.university_or_company}</p>
-                </div>
-                <p>Our administration team will review your academic and professional credentials. Once approved, your profile will be published live on the <a href="https://havebeenthere.com" style="color: #b45309; text-decoration: none; font-weight: 600;">havebeenthere.com</a> directory.</p>
-                <hr style="border: none; border-top: 1px solid #f1f5f9; margin: 24px 0;" />
-                <p style="font-size: 12px; color: #94a3b8; margin: 0;">BEENTHERE Guidance Marketplace</p>
-              </div>
-            `
-          });
-        }
-
-        // 2. Alert the platform administrator
-        await sendEmail({
-          to: ADMIN_NOTIFICATION_EMAIL,
-          subject: `[BEENTHERE Admin] New Mentor Application: ${newMentor.name}`,
-          html: `
-            <div style="font-family: sans-serif; color: #0f172a; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
-              <h2>New Mentor Application to Review</h2>
-              <p><strong>Name:</strong> ${newMentor.name}</p>
-              <p><strong>Email:</strong> ${newMentor.email}</p>
-              <p><strong>Affiliation:</strong> ${newMentor.university_or_company}</p>
-              <p><a href="https://havebeenthere.com" style="display: inline-block; background-color: #b45309; color: #ffffff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 8px;">Open Admin Panel to Review</a></p>
-            </div>
-          `
-        });
-
-        return res.status(201).json({ message: 'Mentor profile submitted and confirmation email dispatched.', data: result });
-      }
-    }
-
     // 2. BOOKINGS ENDPOINT
     if (action === 'bookings') {
       if (req.method === 'GET') {
@@ -169,6 +63,7 @@ export default async function handler(req, res) {
           headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
         });
         const data = await response.json();
+        if (!response.ok) return res.status(502).json({ error: "Bookings could not be loaded." });
         return res.status(200).json({ bookings: data });
       }
 
@@ -197,6 +92,7 @@ export default async function handler(req, res) {
           body: JSON.stringify(bookingData)
         });
         const result = await response.json();
+        if (!response.ok) return res.status(502).json({ error: "Booking was not saved." });
 
         // 1. Deliver session confirmation directly to the seeker's own email (and CC guardian if under 18)
         if (bookingData.seeker_email) {
